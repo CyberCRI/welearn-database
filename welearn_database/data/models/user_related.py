@@ -1,12 +1,13 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Computed, ForeignKey, Index, func, text, types
+from sqlalchemy import CheckConstraint, Computed, ForeignKey, Index, func, text, types
 from sqlalchemy.dialects.postgresql import ENUM, TIMESTAMP
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from welearn_database.data.enumeration import (
     AuthEventType,
+    ConsentPurpose,
     DbSchemaEnum,
     FilterType,
     QuestionType,
@@ -520,3 +521,56 @@ class AuthEvent(Base):
     )
     inferred_user: Mapped["InferredUser"] = relationship()
     session: Mapped["Session | None"] = relationship()
+
+
+# a CHECK rather than a Postgres enum, so a new purpose is a constraint change
+_CONSENT_PURPOSES = ", ".join(f"'{purpose.value}'" for purpose in ConsentPurpose)
+
+
+class Consent(Base):
+    """
+    A user's choice for one purpose (see ConsentPurpose), kept as proof: rows
+    are only added, never changed. A new choice is a new row, and the latest
+    row of a purpose is the choice in force. A refusal is recorded too.
+    policy_version is the privacy policy version shown when the choice was
+    made, source where it was made (see ConsentSource).
+    """
+
+    __tablename__ = "consent"
+    __table_args__ = (
+        # the latest choice per purpose of a user
+        Index(
+            "consent_user_purpose_created_idx",
+            "inferred_user_id",
+            "purpose",
+            "created_at",
+        ),
+        CheckConstraint(
+            f"purpose IN ({_CONSENT_PURPOSES})", name="consent_purpose_check"
+        ),
+        {"schema": DbSchemaEnum.USER_RELATED.value},
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        types.Uuid, primary_key=True, nullable=False, server_default="gen_random_uuid()"
+    )
+    inferred_user_id: Mapped[UUID] = mapped_column(
+        types.Uuid,
+        ForeignKey(
+            f"{DbSchemaEnum.USER_RELATED.value}.inferred_user.id",
+            name="consent_inferred_user_id_fkey",
+            ondelete="CASCADE",
+        ),
+        nullable=False,
+    )
+    purpose: Mapped[str] = mapped_column(nullable=False)
+    granted: Mapped[bool] = mapped_column(nullable=False)
+    policy_version: Mapped[str] = mapped_column(nullable=False)
+    source: Mapped[str] = mapped_column(nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=False),
+        nullable=False,
+        default=func.localtimestamp(),
+        server_default="NOW()",
+    )
+    inferred_user: Mapped["InferredUser"] = relationship()

@@ -15,6 +15,7 @@ from welearn_database.data.models.user_related import (
     AuthEvent,
     Bookmark,
     ChatMessage,
+    Consent,
     DataCollectionCampaignManagement,
     EndpointRequest,
     Feature,
@@ -647,4 +648,135 @@ class TestUserRelatedCRUD(TestCase):
             session.expunge_all()
 
             self.assertEqual(session.query(AuthEvent).count(), 0)
+            session.close()
+
+    def _add_consent(self, user_id, purpose, granted, created_at=None, **fields):
+        consent = Consent(
+            id=uuid.uuid4(),
+            inferred_user_id=user_id,
+            purpose=purpose,
+            granted=granted,
+            policy_version=fields.get("policy_version", "1.1"),
+            source=fields.get("source", "banner"),
+            created_at=created_at or datetime.now(),
+        )
+        self.session.add(consent)
+        return consent
+
+    def test_create_and_read_consent(self):
+        inferred_user = InferredUser(id=uuid.uuid4())
+        self.session.add(inferred_user)
+        self.session.commit()
+        consent = self._add_consent(inferred_user.id, "audience", True)
+        self.session.commit()
+        result = self.session.get(Consent, consent.id)
+        self.assertEqual(result.purpose, "audience")
+        self.assertTrue(result.granted)
+        self.assertEqual(result.policy_version, "1.1")
+        self.assertEqual(result.source, "banner")
+        self.assertEqual(result.inferred_user.id, inferred_user.id)
+        self.assertIsNotNone(result.created_at)
+
+    def test_consent_records_a_refusal(self):
+        inferred_user = InferredUser(id=uuid.uuid4())
+        self.session.add(inferred_user)
+        self.session.commit()
+        consent = self._add_consent(
+            inferred_user.id, "research", False, source="workshop"
+        )
+        self.session.commit()
+        self.assertFalse(self.session.get(Consent, consent.id).granted)
+
+    def test_consent_rejects_unknown_purpose(self):
+        inferred_user = InferredUser(id=uuid.uuid4())
+        self.session.add(inferred_user)
+        self.session.commit()
+        self._add_consent(inferred_user.id, "marketing", True)
+        with self.assertRaises(IntegrityError):
+            self.session.commit()
+
+    def test_consent_requires_granted_policy_version_and_source(self):
+        inferred_user = InferredUser(id=uuid.uuid4())
+        self.session.add(inferred_user)
+        self.session.commit()
+        complete = {
+            "purpose": "audience",
+            "granted": True,
+            "policy_version": "1.1",
+            "source": "banner",
+        }
+        for missing in ("granted", "policy_version", "source"):
+            with self.subTest(missing=missing):
+                fields = {k: v for k, v in complete.items() if k != missing}
+                self.session.add(
+                    Consent(
+                        id=uuid.uuid4(), inferred_user_id=inferred_user.id, **fields
+                    )
+                )
+                with self.assertRaises(IntegrityError):
+                    self.session.commit()
+                self.session.rollback()
+
+    def test_latest_consent_per_purpose_is_the_choice_in_force(self):
+        inferred_user = InferredUser(id=uuid.uuid4())
+        self.session.add(inferred_user)
+        self.session.commit()
+        now = datetime.now()
+        self._add_consent(inferred_user.id, "audience", True, now - timedelta(days=2))
+        self._add_consent(
+            inferred_user.id,
+            "audience",
+            False,
+            now - timedelta(days=1),
+            source="preferences",
+        )
+        self._add_consent(inferred_user.id, "replay", True, now - timedelta(days=1))
+        self.session.commit()
+
+        latest = (
+            self.session.query(Consent)
+            .filter_by(inferred_user_id=inferred_user.id, purpose="audience")
+            .order_by(Consent.created_at.desc())
+            .first()
+        )
+        self.assertFalse(latest.granted)
+        self.assertEqual(latest.source, "preferences")
+        # every choice stays as proof
+        self.assertEqual(
+            self.session.query(Consent).filter_by(purpose="audience").count(), 2
+        )
+
+    def test_consent_index(self):
+        indexes = inspect(self.engine).get_indexes("consent", schema="user_related")
+        index = next(
+            i for i in indexes if i["name"] == "consent_user_purpose_created_idx"
+        )
+        self.assertEqual(
+            index["column_names"], ["inferred_user_id", "purpose", "created_at"]
+        )
+
+    def test_consent_deleted_with_user(self):
+        with self.engine.connect() as conn:
+            conn.exec_driver_sql("PRAGMA foreign_keys=ON")
+            session = sessionmaker(bind=conn)()
+            inferred_user = InferredUser(id=uuid.uuid4())
+            session.add(inferred_user)
+            session.flush()
+            session.add(
+                Consent(
+                    id=uuid.uuid4(),
+                    inferred_user_id=inferred_user.id,
+                    purpose="profile",
+                    granted=True,
+                    policy_version="1.1",
+                    source="welcome",
+                )
+            )
+            session.flush()
+
+            session.delete(inferred_user)
+            session.flush()
+            session.expunge_all()
+
+            self.assertEqual(session.query(Consent).count(), 0)
             session.close()
