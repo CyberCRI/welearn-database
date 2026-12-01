@@ -55,3 +55,25 @@ class AuthEventType(StrEnum):
     ACCOUNT_CREATED = auto()
     LOGIN = auto()
     LOGOUT = auto()
+
+
+class ConsentPurpose(StrEnum):
+    # usage measurement (Mixpanel events)
+    AUDIENCE = auto()
+    # session recordings (Mixpanel)
+    REPLAY = auto()
+    # content loaded from a third party, such as The Conversation's reading counter
+    THIRD_PARTY_CONTENT = auto()
+    # research collection during workshops
+    RESEARCH = auto()
+    # the institution and role a user gives on their first visit
+    PROFILE = auto()
+
+
+class ConsentSource(StrEnum):
+    # where the choice was made
+    BANNER = auto()
+    PREFERENCES = auto()
+    WELCOME = auto()
+    WORKSHOP = auto()
+    CONTENT = auto()
