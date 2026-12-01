@@ -1,13 +1,14 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, Computed, ForeignKey, Index, func, text, types
+from sqlalchemy import Computed, ForeignKey, Index, func, text, types
 from sqlalchemy.dialects.postgresql import ENUM, TIMESTAMP
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from welearn_database.data.enumeration import (
     AuthEventType,
     ConsentPurpose,
+    ConsentSource,
     DbSchemaEnum,
     FilterType,
     QuestionType,
@@ -523,17 +524,13 @@ class AuthEvent(Base):
     session: Mapped["Session | None"] = relationship()
 
 
-# a CHECK rather than a Postgres enum, so a new purpose is a constraint change
-_CONSENT_PURPOSES = ", ".join(f"'{purpose.value}'" for purpose in ConsentPurpose)
-
-
 class Consent(Base):
     """
-    A user's choice for one purpose (see ConsentPurpose), kept as proof: rows
+    A user's choice for one purpose (a ConsentPurpose), kept as proof: rows
     are only added, never changed. A new choice is a new row, and the latest
     row of a purpose is the choice in force. A refusal is recorded too.
     policy_version is the privacy policy version shown when the choice was
-    made, source where it was made (see ConsentSource).
+    made, and source the place where it was made (a ConsentSource).
     """
 
     __tablename__ = "consent"
@@ -544,9 +541,6 @@ class Consent(Base):
             "inferred_user_id",
             "purpose",
             "created_at",
-        ),
-        CheckConstraint(
-            f"purpose IN ({_CONSENT_PURPOSES})", name="consent_purpose_check"
         ),
         {"schema": DbSchemaEnum.USER_RELATED.value},
     )
@@ -563,10 +557,27 @@ class Consent(Base):
         ),
         nullable=False,
     )
-    purpose: Mapped[str] = mapped_column(nullable=False)
+    purpose: Mapped[str] = mapped_column(
+        ENUM(
+            *(e.value for e in ConsentPurpose),
+            name="consent_purpose",
+            schema=DbSchemaEnum.USER_RELATED.value,
+            # SQLite has no enum type: a CHECK keeps the same rule in the tests
+            create_constraint=True,
+        ),
+        nullable=False,
+    )
     granted: Mapped[bool] = mapped_column(nullable=False)
     policy_version: Mapped[str] = mapped_column(nullable=False)
-    source: Mapped[str] = mapped_column(nullable=False)
+    source: Mapped[str] = mapped_column(
+        ENUM(
+            *(e.value for e in ConsentSource),
+            name="consent_source",
+            schema=DbSchemaEnum.USER_RELATED.value,
+            create_constraint=True,
+        ),
+        nullable=False,
+    )
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=False),
         nullable=False,

@@ -695,6 +695,14 @@ class TestUserRelatedCRUD(TestCase):
         with self.assertRaises(IntegrityError):
             self.session.commit()
 
+    def test_consent_rejects_unknown_source(self):
+        inferred_user = InferredUser(id=uuid.uuid4())
+        self.session.add(inferred_user)
+        self.session.commit()
+        self._add_consent(inferred_user.id, "audience", True, source="email")
+        with self.assertRaises(IntegrityError):
+            self.session.commit()
+
     def test_consent_requires_granted_policy_version_and_source(self):
         inferred_user = InferredUser(id=uuid.uuid4())
         self.session.add(inferred_user)

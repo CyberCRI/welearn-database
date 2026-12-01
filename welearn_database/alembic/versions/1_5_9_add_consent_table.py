@@ -10,6 +10,7 @@ from typing import Sequence, Union
 
 import sqlalchemy as sa
 from alembic import op
+from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision: str = "1_5_9"
@@ -19,23 +20,31 @@ depends_on: Union[str, Sequence[str], None] = None
 
 SCHEMA = "user_related"
 
-# written out rather than read from ConsentPurpose, so this revision keeps
-# creating the same constraint if the enum changes later
+# written out rather than read from ConsentPurpose and ConsentSource, so this
+# revision keeps creating the same types if the enums change later
 PURPOSES = ["audience", "replay", "third_party_content", "research", "profile"]
+SOURCES = ["banner", "preferences", "welcome", "workshop", "content"]
 
 
 def upgrade() -> None:
-    purposes = ", ".join(f"'{purpose}'" for purpose in PURPOSES)
     op.create_table(
         "consent",
         sa.Column(
             "id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False
         ),
         sa.Column("inferred_user_id", sa.Uuid(), nullable=False),
-        sa.Column("purpose", sa.String(), nullable=False),
+        sa.Column(
+            "purpose",
+            postgresql.ENUM(*PURPOSES, name="consent_purpose", schema=SCHEMA),
+            nullable=False,
+        ),
         sa.Column("granted", sa.Boolean(), nullable=False),
         sa.Column("policy_version", sa.String(), nullable=False),
-        sa.Column("source", sa.String(), nullable=False),
+        sa.Column(
+            "source",
+            postgresql.ENUM(*SOURCES, name="consent_source", schema=SCHEMA),
+            nullable=False,
+        ),
         sa.Column(
             "created_at",
             sa.TIMESTAMP(),
@@ -49,7 +58,6 @@ def upgrade() -> None:
             name="consent_inferred_user_id_fkey",
             ondelete="CASCADE",
         ),
-        sa.CheckConstraint(f"purpose IN ({purposes})", name="consent_purpose_check"),
         schema=SCHEMA,
     )
     op.create_index(
@@ -65,3 +73,5 @@ def downgrade() -> None:
         "consent_user_purpose_created_idx", table_name="consent", schema=SCHEMA
     )
     op.drop_table("consent", schema=SCHEMA)
+    op.execute(f"DROP TYPE IF EXISTS {SCHEMA}.consent_purpose;")
+    op.execute(f"DROP TYPE IF EXISTS {SCHEMA}.consent_source;")
