@@ -24,6 +24,7 @@ DOCUMENT_RELATED_SCHEMA = "document_related"
 def upgrade() -> None:
     op.drop_table("analytic_counter", schema=DOCUMENT_RELATED_SCHEMA)
     op.drop_table("context_document", schema=DOCUMENT_RELATED_SCHEMA)
+    op.drop_table("user_profile", schema="user_related")
     op.execute(f"DROP TYPE IF EXISTS {DOCUMENT_RELATED_SCHEMA}.counter;")
     op.execute(f"DROP TYPE IF EXISTS {DOCUMENT_RELATED_SCHEMA}.context_type;")
 
@@ -93,3 +94,25 @@ def downgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         schema=DOCUMENT_RELATED_SCHEMA,
     )
+
+
+op.create_table(
+    "user_profile",
+    sa.Column(
+        "id",
+        sa.Uuid(),
+        server_default=sa.func.gen_random_uuid(),
+        nullable=False,
+    ),
+    sa.Column("username", sa.String(), nullable=False),
+    sa.Column("email", sa.String(), nullable=False),
+    sa.Column("password_digest", sa.LargeBinary(), nullable=False),
+    sa.Column(
+        "created_at", postgresql.TIMESTAMP(), server_default="NOW()", nullable=False
+    ),
+    sa.Column(
+        "updated_at", postgresql.TIMESTAMP(), server_default="NOW()", nullable=False
+    ),
+    sa.PrimaryKeyConstraint("id"),
+    schema="user_related",
+)
