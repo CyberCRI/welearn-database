@@ -20,31 +20,6 @@ from . import Base
 schema_name = DbSchemaEnum.USER_RELATED.value
 
 
-class UserProfile(Base):
-    __tablename__ = "user_profile"
-    __table_args__ = {"schema": DbSchemaEnum.USER_RELATED.value}
-
-    id: Mapped[UUID] = mapped_column(
-        types.Uuid, primary_key=True, nullable=False, server_default="gen_random_uuid()"
-    )
-    username: Mapped[str]
-    email: Mapped[str]
-    password_digest: Mapped[bytes]
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=False),
-        nullable=False,
-        default=func.localtimestamp(),
-        server_default="NOW()",
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=False),
-        nullable=False,
-        default=func.localtimestamp(),
-        server_default="NOW()",
-        onupdate=func.localtimestamp(),
-    )
-
-
 class Bookmark(Base):
     __tablename__ = "bookmark"
     __table_args__ = {"schema": DbSchemaEnum.USER_RELATED.value}

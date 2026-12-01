@@ -39,7 +39,15 @@ def downgrade() -> None:
             nullable=False,
         ),
         sa.Column("document_id", sa.Uuid(), nullable=False),
-        sa.Column("counter_name", sa.Enum("HIT", name="counter"), nullable=False),
+        sa.Column(
+            "counter_name",
+            sa.Enum(
+                "HIT",
+                name="counter",
+                schema=DOCUMENT_RELATED_SCHEMA,
+            ),
+            nullable=False,
+        ),
         sa.Column("counter_value", sa.Integer(), nullable=False),
         sa.Column(
             "created_at", postgresql.TIMESTAMP(), server_default="NOW()", nullable=False
@@ -95,24 +103,23 @@ def downgrade() -> None:
         schema=DOCUMENT_RELATED_SCHEMA,
     )
 
-
-op.create_table(
-    "user_profile",
-    sa.Column(
-        "id",
-        sa.Uuid(),
-        server_default=sa.func.gen_random_uuid(),
-        nullable=False,
-    ),
-    sa.Column("username", sa.String(), nullable=False),
-    sa.Column("email", sa.String(), nullable=False),
-    sa.Column("password_digest", sa.LargeBinary(), nullable=False),
-    sa.Column(
-        "created_at", postgresql.TIMESTAMP(), server_default="NOW()", nullable=False
-    ),
-    sa.Column(
-        "updated_at", postgresql.TIMESTAMP(), server_default="NOW()", nullable=False
-    ),
-    sa.PrimaryKeyConstraint("id"),
-    schema="user_related",
-)
+    op.create_table(
+        "user_profile",
+        sa.Column(
+            "id",
+            sa.Uuid(),
+            server_default=sa.func.gen_random_uuid(),
+            nullable=False,
+        ),
+        sa.Column("username", sa.String(), nullable=False),
+        sa.Column("email", sa.String(), nullable=False),
+        sa.Column("password_digest", sa.LargeBinary(), nullable=False),
+        sa.Column(
+            "created_at", postgresql.TIMESTAMP(), server_default="NOW()", nullable=False
+        ),
+        sa.Column(
+            "updated_at", postgresql.TIMESTAMP(), server_default="NOW()", nullable=False
+        ),
+        sa.PrimaryKeyConstraint("id"),
+        schema="user_related",
+    )
