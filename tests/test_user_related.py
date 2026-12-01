@@ -25,7 +25,9 @@ from welearn_database.data.models.user_related import (
     ReturnedDocument,
 )
 from welearn_database.data.models.user_related import Session as UserSession
-from welearn_database.data.models.user_related import Thread, UserProfile
+from welearn_database.data.models.user_related import (
+    Thread,
+)
 
 
 class TestUserRelatedCRUD(TestCase):
@@ -39,19 +41,6 @@ class TestUserRelatedCRUD(TestCase):
     def tearDown(self):
         self.session.close()
         Base.metadata.drop_all(self.engine)
-
-    def test_create_and_read_user_profile(self):
-        user = UserProfile(
-            id=uuid.uuid4(),
-            username="testuser",
-            email="test@example.com",
-            password_digest=b"hashed",
-        )
-        self.session.add(user)
-        self.session.commit()
-        result = self.session.query(UserProfile).filter_by(username="testuser").first()
-        self.assertIsNotNone(result)
-        self.assertEqual(result.email, "test@example.com")
 
     def test_create_and_read_inferred_user(self):
         inferred_user = InferredUser(

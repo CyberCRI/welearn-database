@@ -15,22 +15,12 @@ class Step(Enum):
     DOCUMENT_CLEANED = "document_cleaned"
 
 
-class Counter(Enum):
-    HIT = auto()
-
-
 class DbSchemaEnum(StrEnum):
     GRAFANA = auto()
     AGENT_RELATED = auto()
     CORPUS_RELATED = auto()
     DOCUMENT_RELATED = auto()
     USER_RELATED = auto()
-
-
-class ContextType(StrEnum):
-    INTRODUCTION = auto()
-    TARGET = auto()
-    SUBJECT = auto()
 
 
 class ExternalIdType(StrEnum):
