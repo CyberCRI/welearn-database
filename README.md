@@ -29,7 +29,7 @@ Versioning is important for this package since it's used to follow alembic revis
 
 
 - MAJOR version: When a major modification has taken place involving a fundamental change to the architecture that completely breaks compatibility, such as the removal or addition of a central table or schema, such as `welearn_document` or `document_related`
-- MINOR version: when non-central tables or schemas are added or modified 
+- MINOR version: when non-central tables or schemas are added/modified or if different alembic branches are merged (easier to fix like that than discussing about who have the first version)
 - PATCH: when columns are added to tables, views are created, values are added to an enumeration, or constraints are modified
 
 
