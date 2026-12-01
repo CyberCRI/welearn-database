@@ -24,6 +24,15 @@ LOG_LEVEL=INFO
 LOG_FORMAT=[%(asctime)s][%(name)s][%(levelname)s] - %(message)s
 ```
 
+## Versioning rules
+Versioning is important for this package since it's used to follow alembic revision. The general idea is ‘semantic revision’, but slightly adapted:
+
+
+- MAJOR version: When a major modification has taken place involving a fundamental change to the architecture that completely breaks compatibility, such as the removal or addition of a central table or schema, such as `welearn_document` or `document_related`
+- MINOR version: when non-central tables or schemas are added or modified 
+- PATCH: when columns are added to tables, views are created, values are added to an enumeration, or constraints are modified
+
+
 ## Release Workflow
 A schema change goes from code to the prod database in seven steps. The commands for steps 3 and 7 are in [Database Migrations](#database-migrations).
 
