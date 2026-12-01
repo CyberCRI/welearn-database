@@ -7,6 +7,8 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from welearn_database.data.enumeration import (
     AuthEventType,
+    ConsentPurpose,
+    ConsentSource,
     DbSchemaEnum,
     FilterType,
     QuestionType,
@@ -520,3 +522,66 @@ class AuthEvent(Base):
     )
     inferred_user: Mapped["InferredUser"] = relationship()
     session: Mapped["Session | None"] = relationship()
+
+
+class Consent(Base):
+    """
+    A user's choice for one purpose (a ConsentPurpose), kept as proof: rows
+    are only added, never changed. A new choice is a new row, and the latest
+    row of a purpose is the choice in force. A refusal is recorded too.
+    policy_version is the privacy policy version shown when the choice was
+    made, and source the place where it was made (a ConsentSource).
+    """
+
+    __tablename__ = "consent"
+    __table_args__ = (
+        # the latest choice per purpose of a user
+        Index(
+            "consent_user_purpose_created_idx",
+            "inferred_user_id",
+            "purpose",
+            "created_at",
+        ),
+        {"schema": DbSchemaEnum.USER_RELATED.value},
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        types.Uuid, primary_key=True, nullable=False, server_default="gen_random_uuid()"
+    )
+    inferred_user_id: Mapped[UUID] = mapped_column(
+        types.Uuid,
+        ForeignKey(
+            f"{DbSchemaEnum.USER_RELATED.value}.inferred_user.id",
+            name="consent_inferred_user_id_fkey",
+            ondelete="CASCADE",
+        ),
+        nullable=False,
+    )
+    purpose: Mapped[str] = mapped_column(
+        ENUM(
+            *(e.value for e in ConsentPurpose),
+            name="consent_purpose",
+            schema=DbSchemaEnum.USER_RELATED.value,
+            # SQLite has no enum type: a CHECK keeps the same rule in the tests
+            create_constraint=True,
+        ),
+        nullable=False,
+    )
+    granted: Mapped[bool] = mapped_column(nullable=False)
+    policy_version: Mapped[str] = mapped_column(nullable=False)
+    source: Mapped[str] = mapped_column(
+        ENUM(
+            *(e.value for e in ConsentSource),
+            name="consent_source",
+            schema=DbSchemaEnum.USER_RELATED.value,
+            create_constraint=True,
+        ),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=False),
+        nullable=False,
+        default=func.localtimestamp(),
+        server_default="NOW()",
+    )
+    inferred_user: Mapped["InferredUser"] = relationship()
