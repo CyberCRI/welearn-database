@@ -18,8 +18,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
 from welearn_database.data.details_dict import DetailsDict
 from welearn_database.data.enumeration import (
-    ContextType,
-    Counter,
     DbSchemaEnum,
     ExternalIdType,
     Step,

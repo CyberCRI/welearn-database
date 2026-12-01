@@ -23,12 +23,6 @@ class DbSchemaEnum(StrEnum):
     USER_RELATED = auto()
 
 
-class ContextType(StrEnum):
-    INTRODUCTION = auto()
-    TARGET = auto()
-    SUBJECT = auto()
-
-
 class ExternalIdType(StrEnum):
     DOI = auto()
     API_ID = auto()
