@@ -359,39 +359,6 @@ class DocumentSlice(Base):
     embedding_model: Mapped["EmbeddingModel"] = relationship()
 
 
-class AnalyticCounter(Base):
-    __tablename__ = "analytic_counter"
-    __table_args__ = {"schema": schema_name}
-
-    id: Mapped[UUID] = mapped_column(
-        types.Uuid, primary_key=True, nullable=False, server_default=GEN_RANDOM_UUID
-    )
-    document_id: Mapped[UUID] = mapped_column(
-        types.Uuid,
-        ForeignKey(
-            f"{DbSchemaEnum.DOCUMENT_RELATED.value}.welearn_document.id",
-            name="state_document_id_fkey",
-        ),
-        nullable=False,
-    )
-    counter_name: Mapped[Counter]
-    counter_value: Mapped[int]
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=False),
-        nullable=False,
-        default=func.localtimestamp(),
-        server_default=NOW,
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=False),
-        nullable=False,
-        default=func.localtimestamp(),
-        server_default=NOW,
-        onupdate=func.localtimestamp(),
-    )
-    document: Mapped["WeLearnDocument"] = relationship()
-
-
 class Sdg(Base):
     __tablename__ = "sdg"
     __table_args__ = {"schema": schema_name}
@@ -429,54 +396,6 @@ class Sdg(Base):
     bi_classifier_model: Mapped["BiClassifierModel"] = relationship()
     n_classifier_model: Mapped["NClassifierModel"] = relationship()
     slice: Mapped["DocumentSlice"] = relationship()
-
-
-class ContextDocument(Base):
-    __tablename__ = "context_document"
-
-    id = mapped_column(
-        types.Uuid,
-        primary_key=True,
-        server_default=GEN_RANDOM_UUID,
-        nullable=False,
-    )
-    url: Mapped[str]
-    title: Mapped[str]
-    full_content: Mapped[str]
-    embedding_model_id = mapped_column(
-        types.Uuid,
-        ForeignKey(f"{DbSchemaEnum.CORPUS_RELATED.value}.embedding_model.id"),
-    )
-    sdg_related: Mapped[list[int]] = mapped_column(ARRAY(Integer))
-    created_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=False),
-        nullable=False,
-        default=func.localtimestamp(),
-        server_default=NOW,
-    )
-    embedding: Mapped[bytes] = mapped_column(LargeBinary)
-
-    updated_at: Mapped[datetime] = mapped_column(
-        TIMESTAMP(timezone=False),
-        nullable=False,
-        default=func.localtimestamp(),
-        onupdate=func.localtimestamp(),
-    )
-
-    context_type: Mapped[str] = mapped_column(
-        ENUM(
-            *(e.value.lower() for e in ContextType),
-            name="context_type",
-            schema="document_related",
-        ),
-        nullable=False,
-    )
-    embedding_model = relationship("EmbeddingModel", foreign_keys=[embedding_model_id])
-
-    __table_args__ = (
-        UniqueConstraint("url", name="meta_document_url_key"),
-        {"schema": "document_related"},
-    )
 
 
 class HistoricalQtyDocumentPerCorpus(Base):
