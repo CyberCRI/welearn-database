@@ -27,7 +27,6 @@ from welearn_database.data.models.user_related import (
 from welearn_database.data.models.user_related import Session as UserSession
 from welearn_database.data.models.user_related import (
     Thread,
-    UserProfile,
 )
 
 
