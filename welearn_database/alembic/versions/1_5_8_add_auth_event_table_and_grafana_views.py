@@ -138,6 +138,12 @@ def _comment(view: str, text: str) -> None:
 
 
 def upgrade() -> None:
+    op.create_unique_constraint(
+        constraint_name="welearn_document_trace_unique",
+        table_name="welearn_document",
+        schema="document_related",
+        columns="trace",
+    )
     op.create_table(
         "auth_event",
         sa.Column(
@@ -197,8 +203,7 @@ def upgrade() -> None:
     )
 
     # keycloak_session_id is left out: dashboards don't need it
-    op.execute(
-        """
+    op.execute("""
 CREATE OR REPLACE VIEW grafana.auth_event
 AS SELECT auth_event.id,
     auth_event.inferred_user_id,
@@ -210,12 +215,10 @@ AS SELECT auth_event.id,
     session.host
    FROM user_related.auth_event
      LEFT JOIN user_related.session ON session.id = auth_event.session_id;
-    """
-    )
+    """)
     # provider labels the NULL identity_provider (email/password or unknown) so
     # it shows up as its own series in Grafana
-    op.execute(
-        """
+    op.execute("""
 CREATE OR REPLACE VIEW grafana.auth_event_daily
 AS SELECT date_trunc('day', auth_event.created_at) AS day,
     auth_event.event_type,
@@ -229,29 +232,25 @@ AS SELECT date_trunc('day', auth_event.created_at) AS day,
     auth_event.event_type,
     auth_event.identity_provider,
     auth_event.is_limited_access;
-    """
-    )
+    """)
 
     values = ",\n    ".join(
         f"('{pattern}', '{feature}')" for pattern, feature in ENDPOINT_FEATURES
     )
-    op.execute(
-        f"""
+    op.execute(f"""
 CREATE OR REPLACE VIEW grafana.endpoint_feature
 AS SELECT endpoint_feature.endpoint_pattern,
     endpoint_feature.feature
    FROM (VALUES
     {values}
   ) AS endpoint_feature(endpoint_pattern, feature);
-    """
-    )
+    """)
     _comment(
         "endpoint_feature",
         "The feature of each API path, as a LIKE pattern on "
         "endpoint_request.endpoint_name; other paths are plumbing.",
     )
-    op.execute(
-        f"""
+    op.execute(f"""
 CREATE OR REPLACE VIEW grafana.feature_request
 AS SELECT er.id,
     er.session_id,
@@ -263,15 +262,13 @@ AS SELECT er.id,
      JOIN grafana.endpoint_feature ef ON er.endpoint_name LIKE ef.endpoint_pattern
      JOIN user_related.session s ON s.id = er.session_id
      JOIN user_related.inferred_user iu ON iu.id = s.inferred_user_id;
-    """
-    )
+    """)
     _comment(
         "feature_request",
         "The API requests that use a feature (see endpoint_feature), with their "
         "user. user_kind is guest when the user has no account today.",
     )
-    op.execute(
-        f"""
+    op.execute(f"""
 CREATE OR REPLACE VIEW grafana.active_user_day
 AS SELECT date_trunc('day', er.created_at) AS day,
     s.inferred_user_id,
@@ -281,16 +278,14 @@ AS SELECT date_trunc('day', er.created_at) AS day,
      JOIN user_related.session s ON s.id = er.session_id
      JOIN user_related.inferred_user iu ON iu.id = s.inferred_user_id
   GROUP BY (date_trunc('day', er.created_at)), s.inferred_user_id, iu.keycloak_id;
-    """
-    )
+    """)
     _comment(
         "active_user_day",
         "One row per user and day with at least one API request. user_kind is "
         "guest when the user has no account today: a guest who logs in later "
         "counts as an account for its past days too.",
     )
-    op.execute(
-        """
+    op.execute("""
 CREATE OR REPLACE VIEW grafana.active_users_daily
 AS SELECT active_user_day.day,
     active_user_day.user_kind,
@@ -298,31 +293,27 @@ AS SELECT active_user_day.day,
     sum(active_user_day.requests)::bigint AS requests
    FROM grafana.active_user_day
   GROUP BY active_user_day.day, active_user_day.user_kind;
-    """
-    )
+    """)
     _comment(
         "active_users_daily",
         "Users with at least one API request per day, guests and accounts "
         "(see active_user_day). Days cannot be summed: count distinct users "
         "of active_user_day over a range instead.",
     )
-    op.execute(
-        """
+    op.execute("""
 CREATE OR REPLACE VIEW grafana.new_users_daily
 AS SELECT date_trunc('day', inferred_user.created_at) AS day,
     count(*) AS new_users,
     count(inferred_user.keycloak_id) AS with_account
    FROM user_related.inferred_user
   GROUP BY (date_trunc('day', inferred_user.created_at));
-    """
-    )
+    """)
     _comment(
         "new_users_daily",
         "Users (inferred_user rows) created per day, and how many of them have "
         "an account today.",
     )
-    op.execute(
-        """
+    op.execute("""
 CREATE OR REPLACE VIEW grafana.feature_usage_daily
 AS SELECT date_trunc('day', feature_request.created_at) AS day,
     feature_request.feature,
@@ -333,15 +324,13 @@ AS SELECT date_trunc('day', feature_request.created_at) AS day,
   GROUP BY (date_trunc('day', feature_request.created_at)),
     feature_request.feature,
     feature_request.user_kind;
-    """
-    )
+    """)
     _comment(
         "feature_usage_daily",
         "Distinct users and requests per day, feature and user_kind (see "
         "feature_request). Days cannot be summed for users.",
     )
-    op.execute(
-        """
+    op.execute("""
 CREATE OR REPLACE VIEW grafana.guest_limit_hit
 AS SELECT guest_feature_usage.id,
     guest_feature_usage.inferred_user_id,
@@ -350,15 +339,13 @@ AS SELECT guest_feature_usage.id,
    FROM user_related.guest_feature_usage
      JOIN user_related.feature ON feature.id = guest_feature_usage.feature_id
   WHERE guest_feature_usage.action = 'quota_exceeded';
-    """
-    )
+    """)
     _comment(
         "guest_limit_hit",
         "Each time a guest was refused a use of a feature (feature table title) "
         "because its daily quota was used up.",
     )
-    op.execute(
-        """
+    op.execute("""
 CREATE OR REPLACE VIEW grafana.guest_limit_hits_daily
 AS SELECT date_trunc('day', guest_limit_hit.created_at) AS day,
     guest_limit_hit.feature,
@@ -366,8 +353,7 @@ AS SELECT date_trunc('day', guest_limit_hit.created_at) AS day,
     count(*) AS refusals
    FROM grafana.guest_limit_hit
   GROUP BY (date_trunc('day', guest_limit_hit.created_at)), guest_limit_hit.feature;
-    """
-    )
+    """)
     _comment(
         "guest_limit_hits_daily",
         "Guests refused for a used-up quota, and refusals, per day and feature "
@@ -375,8 +361,7 @@ AS SELECT date_trunc('day', guest_limit_hit.created_at) AS day,
     )
     # same columns as 6d4346fad6f4, so its panels keep working; it now uses the
     # current paths and matches a bookmark path with its document id
-    op.execute(
-        """
+    op.execute("""
 CREATE OR REPLACE VIEW grafana.used_feature_per_session
 AS WITH used AS (
          SELECT feature_request.session_id,
@@ -402,8 +387,7 @@ AS WITH used AS (
      JOIN user_related.session s ON s.id = sessions.session_id
      LEFT JOIN used ON used.session_id = sessions.session_id
        AND used.feature = features.feature;
-    """
-    )
+    """)
     _comment(
         "used_feature_per_session",
         "One row per session with API requests and per feature (see "
@@ -412,6 +396,11 @@ AS WITH used AS (
 
 
 def downgrade() -> None:
+    op.drop_constraint(
+        constraint_name="welearn_document_trace_unique",
+        table_name="welearn_document",
+        schema="document_related",
+    )
     # back to its old definition first, so the views it used can be dropped
     op.execute(OLD_USED_FEATURE_PER_SESSION)
     op.execute("COMMENT ON VIEW grafana.used_feature_per_session IS NULL;")
