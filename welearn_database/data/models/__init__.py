@@ -38,3 +38,4 @@ class Base(DeclarativeBase):
 from .corpus_related import *
 from .document_related import *
 from .user_related import *
+from .environmental_impact import LLMImpactRun, LLMImpactSyncState

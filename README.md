@@ -131,6 +131,128 @@ The database schema is organized into four main schemas:
 - `user_related`: Contains tables related to users and their profiles.
 - `agent_related`: Contains tables related to agents and their interactions.
 
+## Environmental impact ledger
+
+[Revision `1_7_0`](welearn_database/alembic/versions/1_7_0_add_llm_impact_ledger.py)
+adds two tables to the existing `user_related` schema. The exported
+[ORM models](welearn_database/data/models/environmental_impact.py) are
+`LLMImpactRun` and `LLMImpactSyncState`:
+
+```python
+from welearn_database.data.models import LLMImpactRun, LLMImpactSyncState
+```
+
+### Source and synchronization state
+
+`llm_impact_sync_state` binds a source UUID to a LangSmith endpoint origin
+(scheme, host and optional port, without a trailing slash, credentials, query
+or fragment), project UUID and environment. Environment is unique: each
+environment has one canonical source, not multiple mirrored projects. The
+endpoint/project pair is also unique. Treat this binding and its coverage start
+as immutable once ingestion begins; do not relabel existing runs by editing it.
+No LangSmith credentials are stored.
+
+These timestamps deliberately mean different things:
+
+- `coverage_started_at`: approved beginning of the tracked period, not account
+  creation or a claim that historical traces are complete.
+- `processed_through`: completion-time boundary of the last fully processed
+  incremental window; null before the first successful synchronization.
+- `last_success_at`: time the last successful synchronization finished.
+- `last_attempt_at`: time the most recent attempt started.
+- `reconciled_from` / `reconciled_through`: the last **fully completed**
+  reconciliation interval, not a cursor or proof that all older history was
+  reconciled. Both are null until reconciliation succeeds.
+
+`last_outcome` is `never`, `running`, `succeeded` or `failed`. A failed attempt
+requires a bounded `failure_code` (at most 64 lowercase letters/digits,
+underscores or hyphens, starting with a letter), never an exception message.
+Failures retain the previous successful checkpoint and freshness timestamp.
+The future worker must advance checkpoints and reconciliation bounds only after
+processing a whole window successfully; the schema checks consistency, not
+the worker's transaction history.
+
+### Model-run records
+
+`llm_impact_run.run_id` is the primary key, so replaying a LangSmith run cannot
+create a second contribution. Retries with distinct run IDs remain distinct.
+The source foreign key supplies endpoint/project/environment provenance;
+the record also keeps trace UUID, operation, model timestamps, model-error flag,
+first/last ingestion timestamps and a positive normalization version.
+All new timestamps use PostgreSQL `TIMESTAMP WITH TIME ZONE`.
+
+Each of `energy_kwh`, `gwp_kgco2e` and `water_l` has `_status`, `_min`, `_max`
+and `_issue` columns. Available estimates require finite, nonnegative, ordered
+bounds and no issue. Missing/error/invalid estimates require null bounds and a
+bounded issue code, never fabricated zero. Unconstrained `NUMERIC` preserves
+small decimal values and range endpoints without imposing a fixed scale.
+Metrics remain independent. Warning/error code arrays are limited to 32
+bounded codes each; diagnostic issues are allowlisted. There is no raw trace or
+EcoLogits JSON, prompt, answer, token usage, email or free-text error column.
+
+The importer must preserve `first_ingested_at` on corrections and explicitly
+update `last_ingested_at` on every successful upsert. It must enforce the
+normalizer's source/coverage rules before persistence. Indexes support
+`(inferred_user_id, started_at)` and `(source_id, ended_at)` queries; no separate
+totals table is maintained.
+
+### Identity and deletion policy
+
+`attribution_status` records syntax/contract validity (`valid`, `missing`,
+`invalid`), **not** database membership. Only valid attribution carries the
+recorded `principal_kind` (`account`, `guest`, `unattributed`).
+`inferred_user_id` is the database link for the trace's `welearn_user_id`.
+
+- Before linking, the importer must resolve the UUID against `inferred_user`.
+  Unknown/deleted users must be recorded with a null link, never created.
+  The foreign key rejects dangling UUIDs rather than silently accepting them.
+- Deleting a user applies `ON DELETE SET NULL`: estimates and recorded principal
+  kind remain, but the UUID link is cleared. No second copy of that UUID is kept.
+- An unlinked account/guest record is not a valid personal contribution, even
+  when its attribution syntax was valid. Invalid/missing attribution and the
+  `unattributed` principal cannot carry a user link.
+- Personal account totals must require a non-null matching user link,
+  `attribution_status = 'valid'` and `principal_kind = 'account'`. Historical
+  guest calls are not automatically reclassified after account linking.
+
+Late imports and deletion races must use the same policy. If a user disappears
+between lookup and insertion, the future importer must retry the affected
+transaction with the link cleared, without dropping the estimate or recreating
+the user. Overlapping imports must not guess or restore a cleared identity.
+Run and trace IDs remain source identifiers; this is unlinking, not a claim of
+irreversible anonymization or deletion from LangSmith.
+
+### Migration and verification
+
+This is an additive migration after `1_6_1`; it does not fetch/import any traces.
+Downgrading drops both impact tables and their data, but leaves users intact.
+Follow the [release workflow](#release-workflow) for the corresponding `1.7.0`
+release: migrate each environment before deploying a consumer that uses the
+new models. Publishing a package, updating the API dependency and enabling the
+worker are separate actions.
+
+Run the existing SQLite suite and offline migration check with:
+
+```bash
+poetry run python -m unittest discover -s tests
+```
+
+For the PostgreSQL integration tests, explicitly provide a **disposable** local
+server URL whose role has `CREATEDB`:
+
+```bash
+WELEARN_TEST_POSTGRES_URL=postgresql+psycopg2://postgres:postgres@localhost:5432/postgres \
+  poetry run python -m unittest tests.test_environmental_impact -v
+```
+
+The tests do not read `.env` or application `PG_*` settings. They create a unique
+test database, exercise upgrade/downgrade, model/migration parity, range precision,
+source isolation, constraints and deletion, then drop only that database.
+PostgreSQL-specific tests are skipped if the URL is absent; CI supplies a
+dedicated PostgreSQL 16 service so those checks are required there. SQLite
+remains sufficient for the old suite, not for verifying the new ledger's
+PostgreSQL array/regex checks or decimal precision.
+
 ## How to Use
 Data models are defined using SQLAlchemy ORM. You can import the models and use them to interact with the database.
 ```python
