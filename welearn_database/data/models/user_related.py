@@ -1,8 +1,8 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Computed, ForeignKey, Index, func, text, types
-from sqlalchemy.dialects.postgresql import ENUM, TIMESTAMP
+from sqlalchemy import Computed, ForeignKey, Index, UniqueConstraint, func, text, types
+from sqlalchemy.dialects.postgresql import ARRAY, ENUM, TIMESTAMP
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from welearn_database.data.enumeration import (
@@ -120,6 +120,10 @@ class ReturnedDocument(Base):
         nullable=False,
     )
     is_clicked: Mapped[bool] = mapped_column(default=False)
+    # the first time the user opened it
+    clicked_at: Mapped[datetime | None] = mapped_column(
+        TIMESTAMP(timezone=False), nullable=True
+    )
 
     welearn_document: Mapped["WeLearnDocument"] = relationship()
     chat_message: Mapped["ChatMessage"] = relationship()
@@ -166,6 +170,50 @@ class DataCollectionCampaignManagement(Base):
         default=func.localtimestamp(),
         server_default="NOW()",
     )
+    # the study, e.g. "cy-2027"
+    name: Mapped[str | None] = mapped_column(nullable=True)
+    # Keycloak IdP aliases a participant must log in with; none: any login
+    identity_providers: Mapped[list[str] | None] = mapped_column(
+        ARRAY(types.String).with_variant(types.JSON(), "sqlite"), nullable=True
+    )
+
+
+class ResearchInvite(Base):
+    """
+    The link a study's researchers hand to one group of students: the code in
+    the link leads to the research consent of the campaign. A participant's
+    consent row points to the invite, so the group and the study stay known.
+    """
+
+    __tablename__ = "research_invite"
+    __table_args__ = (
+        UniqueConstraint("code", name="research_invite_code_key"),
+        {"schema": DbSchemaEnum.USER_RELATED.value},
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        types.Uuid, primary_key=True, nullable=False, server_default="gen_random_uuid()"
+    )
+    # no cascade: a campaign or an invite a consent points to is kept as proof
+    campaign_id: Mapped[UUID] = mapped_column(
+        types.Uuid,
+        ForeignKey(
+            f"{DbSchemaEnum.USER_RELATED.value}.data_collection_campaign_management.id",
+            name="research_invite_campaign_id_fkey",
+        ),
+        nullable=False,
+    )
+    code: Mapped[str] = mapped_column(nullable=False)
+    # the group, e.g. "L2 group A"
+    label: Mapped[str] = mapped_column(nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=False),
+        nullable=False,
+        default=func.localtimestamp(),
+        server_default="NOW()",
+    )
+
+    campaign: Mapped["DataCollectionCampaignManagement"] = relationship()
 
 
 class Session(Base):
@@ -559,4 +607,14 @@ class Consent(Base):
         default=func.localtimestamp(),
         server_default="NOW()",
     )
+    # research choices made through a study's invitation link
+    research_invite_id: Mapped[UUID | None] = mapped_column(
+        types.Uuid,
+        ForeignKey(
+            f"{DbSchemaEnum.USER_RELATED.value}.research_invite.id",
+            name="consent_research_invite_id_fkey",
+        ),
+        nullable=True,
+    )
     inferred_user: Mapped["InferredUser"] = relationship()
+    research_invite: Mapped["ResearchInvite | None"] = relationship()
