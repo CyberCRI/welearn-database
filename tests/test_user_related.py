@@ -22,7 +22,7 @@ from welearn_database.data.models.user_related import (
     FilterUsedInQuery,
     GuestFeatureUsage,
     InferredUser,
-    ResearchInvite,
+    ResearchCohort,
     ReturnedDocument,
 )
 from welearn_database.data.models.user_related import Session as UserSession
@@ -149,37 +149,37 @@ class TestUserRelatedCRUD(TestCase):
         (session or self.session).add(campaign)
         return campaign
 
-    def test_create_and_read_research_invite(self):
+    def test_create_and_read_research_cohort(self):
         campaign = self._add_campaign()
-        invite = ResearchInvite(
+        cohort = ResearchCohort(
             id=uuid.uuid4(), campaign_id=campaign.id, code="Xk3_9fQa2bLm", label="L2 A"
         )
-        self.session.add(invite)
+        self.session.add(cohort)
         self.session.commit()
-        result = self.session.query(ResearchInvite).filter_by(code="Xk3_9fQa2bLm").one()
+        result = self.session.query(ResearchCohort).filter_by(code="Xk3_9fQa2bLm").one()
         self.assertEqual(result.label, "L2 A")
         self.assertEqual(result.campaign.id, campaign.id)
         self.assertIsNotNone(result.created_at)
 
-    def test_research_invite_code_is_unique(self):
+    def test_research_cohort_code_is_unique(self):
         campaign = self._add_campaign()
         for _ in range(2):
             self.session.add(
-                ResearchInvite(
+                ResearchCohort(
                     id=uuid.uuid4(), campaign_id=campaign.id, code="same", label="A"
                 )
             )
         with self.assertRaises(IntegrityError):
             self.session.commit()
 
-    def test_research_invite_requires_campaign_code_and_label(self):
+    def test_research_cohort_requires_campaign_code_and_label(self):
         campaign = self._add_campaign()
         self.session.commit()
         complete = {"campaign_id": campaign.id, "code": "c", "label": "A"}
         for missing in complete:
             with self.subTest(missing=missing):
                 fields = {k: v for k, v in complete.items() if k != missing}
-                self.session.add(ResearchInvite(id=uuid.uuid4(), **fields))
+                self.session.add(ResearchCohort(id=uuid.uuid4(), **fields))
                 with self.assertRaises(IntegrityError):
                     self.session.commit()
                 self.session.rollback()
@@ -192,10 +192,10 @@ class TestUserRelatedCRUD(TestCase):
             campaign = self._add_campaign(session)
             session.add(user)
             session.flush()
-            invite = ResearchInvite(
+            cohort = ResearchCohort(
                 id=uuid.uuid4(), campaign_id=campaign.id, code="c", label="A"
             )
-            session.add(invite)
+            session.add(cohort)
             session.flush()
             session.add(
                 Consent(
@@ -205,12 +205,12 @@ class TestUserRelatedCRUD(TestCase):
                     granted=True,
                     policy_version="1.1",
                     source="workshop",
-                    research_invite_id=invite.id,
+                    research_cohort_id=cohort.id,
                 )
             )
             session.flush()
 
-            for row in (invite, campaign):
+            for row in (cohort, campaign):
                 with self.subTest(row=type(row).__name__):
                     nested = session.begin_nested()
                     session.delete(row)
@@ -788,28 +788,28 @@ class TestUserRelatedCRUD(TestCase):
         self.session.commit()
         self.assertFalse(self.session.get(Consent, consent.id).granted)
 
-    def test_consent_tied_to_a_research_invite(self):
+    def test_consent_tied_to_a_research_cohort(self):
         inferred_user = InferredUser(id=uuid.uuid4())
         campaign = self._add_campaign()
         self.session.add(inferred_user)
         self.session.flush()
-        invite = ResearchInvite(
+        cohort = ResearchCohort(
             id=uuid.uuid4(), campaign_id=campaign.id, code="c", label="L2 A"
         )
-        self.session.add(invite)
+        self.session.add(cohort)
         self.session.flush()
         consent = self._add_consent(
             inferred_user.id, "research", True, source="workshop"
         )
-        consent.research_invite_id = invite.id
+        consent.research_cohort_id = cohort.id
         self.session.commit()
 
         result = self.session.get(Consent, consent.id)
-        self.assertEqual(result.research_invite.label, "L2 A")
-        self.assertEqual(result.research_invite.campaign.id, campaign.id)
+        self.assertEqual(result.research_cohort.label, "L2 A")
+        self.assertEqual(result.research_cohort.campaign.id, campaign.id)
         other = self._add_consent(inferred_user.id, "audience", True)
         self.session.commit()
-        self.assertIsNone(self.session.get(Consent, other.id).research_invite_id)
+        self.assertIsNone(self.session.get(Consent, other.id).research_cohort_id)
 
     def test_consent_rejects_unknown_purpose(self):
         inferred_user = InferredUser(id=uuid.uuid4())

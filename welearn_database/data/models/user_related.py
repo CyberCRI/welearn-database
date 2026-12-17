@@ -175,16 +175,16 @@ class DataCollectionCampaignManagement(Base):
     )
 
 
-class ResearchInvite(Base):
+class ResearchCohort(Base):
     """
-    The link a study's researchers hand to one group of students: the code in
-    the link leads to the research consent of the campaign. A participant's
-    consent row points to the invite, so the group and the study stay known.
+    A group of participants in a study (students, teachers, professionals...),
+    and the code of the link its researchers hand to them. A participant's
+    research consent points to its cohort, so the group and the study stay known.
     """
 
-    __tablename__ = "research_invite"
+    __tablename__ = "research_cohort"
     __table_args__ = (
-        UniqueConstraint("code", name="research_invite_code_key"),
+        UniqueConstraint("code", name="research_cohort_code_key"),
         {"schema": DbSchemaEnum.USER_RELATED.value},
     )
 
@@ -195,7 +195,7 @@ class ResearchInvite(Base):
         types.Uuid,
         ForeignKey(
             f"{DbSchemaEnum.USER_RELATED.value}.data_collection_campaign_management.id",
-            name="research_invite_campaign_id_fkey",
+            name="research_cohort_campaign_id_fkey",
         ),
         nullable=False,
     )
@@ -602,13 +602,13 @@ class Consent(Base):
         default=func.localtimestamp(),
         server_default="NOW()",
     )
-    research_invite_id: Mapped[UUID | None] = mapped_column(
+    research_cohort_id: Mapped[UUID | None] = mapped_column(
         types.Uuid,
         ForeignKey(
-            f"{DbSchemaEnum.USER_RELATED.value}.research_invite.id",
-            name="consent_research_invite_id_fkey",
+            f"{DbSchemaEnum.USER_RELATED.value}.research_cohort.id",
+            name="consent_research_cohort_id_fkey",
         ),
         nullable=True,
     )
     inferred_user: Mapped["InferredUser"] = relationship()
-    research_invite: Mapped["ResearchInvite | None"] = relationship()
+    research_cohort: Mapped["ResearchCohort | None"] = relationship()

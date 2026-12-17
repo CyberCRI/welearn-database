@@ -1,4 +1,4 @@
-"""add research invite: campaign study name and IdPs, invites, consent link, click time
+"""add research cohort: campaign study name and IdPs, cohorts, consent link, click time
 
 Revision ID: 1_7_0
 Revises: 1_6_1
@@ -34,7 +34,7 @@ def upgrade() -> None:
     )
 
     op.create_table(
-        "research_invite",
+        "research_cohort",
         sa.Column(
             "id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False
         ),
@@ -48,25 +48,25 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("code", name="research_invite_code_key"),
+        sa.UniqueConstraint("code", name="research_cohort_code_key"),
         sa.ForeignKeyConstraint(
             ["campaign_id"],
             [f"{SCHEMA}.data_collection_campaign_management.id"],
-            name="research_invite_campaign_id_fkey",
+            name="research_cohort_campaign_id_fkey",
         ),
         schema=SCHEMA,
     )
 
     op.add_column(
         "consent",
-        sa.Column("research_invite_id", sa.Uuid(), nullable=True),
+        sa.Column("research_cohort_id", sa.Uuid(), nullable=True),
         schema=SCHEMA,
     )
     op.create_foreign_key(
-        "consent_research_invite_id_fkey",
+        "consent_research_cohort_id_fkey",
         "consent",
-        "research_invite",
-        ["research_invite_id"],
+        "research_cohort",
+        ["research_cohort_id"],
         ["id"],
         source_schema=SCHEMA,
         referent_schema=SCHEMA,
@@ -82,10 +82,10 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_column("returned_document", "clicked_at", schema=SCHEMA)
     op.drop_constraint(
-        "consent_research_invite_id_fkey", "consent", schema=SCHEMA, type_="foreignkey"
+        "consent_research_cohort_id_fkey", "consent", schema=SCHEMA, type_="foreignkey"
     )
-    op.drop_column("consent", "research_invite_id", schema=SCHEMA)
-    op.drop_table("research_invite", schema=SCHEMA)
+    op.drop_column("consent", "research_cohort_id", schema=SCHEMA)
+    op.drop_table("research_cohort", schema=SCHEMA)
     op.drop_column(
         "data_collection_campaign_management", "identity_providers", schema=SCHEMA
     )
