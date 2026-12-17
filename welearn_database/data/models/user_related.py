@@ -120,7 +120,6 @@ class ReturnedDocument(Base):
         nullable=False,
     )
     is_clicked: Mapped[bool] = mapped_column(default=False)
-    # the first time the user opened it
     clicked_at: Mapped[datetime | None] = mapped_column(
         TIMESTAMP(timezone=False), nullable=True
     )
@@ -170,9 +169,7 @@ class DataCollectionCampaignManagement(Base):
         default=func.localtimestamp(),
         server_default="NOW()",
     )
-    # the study, e.g. "cy-2027"
     name: Mapped[str | None] = mapped_column(nullable=True)
-    # Keycloak IdP aliases a participant must log in with; none: any login
     identity_providers: Mapped[list[str] | None] = mapped_column(
         ARRAY(types.String).with_variant(types.JSON(), "sqlite"), nullable=True
     )
@@ -194,7 +191,6 @@ class ResearchInvite(Base):
     id: Mapped[UUID] = mapped_column(
         types.Uuid, primary_key=True, nullable=False, server_default="gen_random_uuid()"
     )
-    # no cascade: a campaign or an invite a consent points to is kept as proof
     campaign_id: Mapped[UUID] = mapped_column(
         types.Uuid,
         ForeignKey(
@@ -204,7 +200,6 @@ class ResearchInvite(Base):
         nullable=False,
     )
     code: Mapped[str] = mapped_column(nullable=False)
-    # the group, e.g. "L2 group A"
     label: Mapped[str] = mapped_column(nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=False),
@@ -607,7 +602,6 @@ class Consent(Base):
         default=func.localtimestamp(),
         server_default="NOW()",
     )
-    # research choices made through a study's invitation link
     research_invite_id: Mapped[UUID | None] = mapped_column(
         types.Uuid,
         ForeignKey(

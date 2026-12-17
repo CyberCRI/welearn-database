@@ -807,7 +807,6 @@ class TestUserRelatedCRUD(TestCase):
         result = self.session.get(Consent, consent.id)
         self.assertEqual(result.research_invite.label, "L2 A")
         self.assertEqual(result.research_invite.campaign.id, campaign.id)
-        # the other choices have no invitation
         other = self._add_consent(inferred_user.id, "audience", True)
         self.session.commit()
         self.assertIsNone(self.session.get(Consent, other.id).research_invite_id)
