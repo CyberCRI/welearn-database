@@ -291,6 +291,37 @@ class TestUserRelatedCRUD(TestCase):
             self.session.get(ReturnedDocument, returned_doc.id).clicked_at, clicked_at
         )
 
+    def test_returned_document_is_cited_is_optional(self):
+        inferred_user = InferredUser(id=uuid.uuid4())
+        self.session.add(inferred_user)
+        self.session.commit()
+        chat = ChatMessage(
+            id=uuid.uuid4(),
+            inferred_user_id=inferred_user.id,
+            conversation_id=uuid.uuid4(),
+            role="assistant",
+            original_feature_name="chat",
+            textual_content="answer",
+        )
+        self.session.add(chat)
+        self.session.commit()
+        cited, not_cited, unknown = (
+            ReturnedDocument(
+                id=uuid.uuid4(),
+                message_id=chat.id,
+                document_id=uuid.uuid4(),
+                is_cited=is_cited,
+            )
+            for is_cited in (True, False, None)
+        )
+        self.session.add_all([cited, not_cited, unknown])
+        self.session.commit()
+        self.session.expire_all()
+
+        self.assertIs(self.session.get(ReturnedDocument, cited.id).is_cited, True)
+        self.assertIs(self.session.get(ReturnedDocument, not_cited.id).is_cited, False)
+        self.assertIsNone(self.session.get(ReturnedDocument, unknown.id).is_cited)
+
     def test_create_and_read_endpoint_request(self):
         inferred_user = InferredUser(id=uuid.uuid4())
         self.session.add(inferred_user)
