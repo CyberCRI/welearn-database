@@ -123,6 +123,7 @@ class ReturnedDocument(Base):
     clicked_at: Mapped[datetime | None] = mapped_column(
         TIMESTAMP(timezone=False), nullable=True
     )
+    is_cited: Mapped[bool | None] = mapped_column(nullable=True)
 
     welearn_document: Mapped["WeLearnDocument"] = relationship()
     chat_message: Mapped["ChatMessage"] = relationship()
